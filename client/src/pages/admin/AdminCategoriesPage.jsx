@@ -1,12 +1,22 @@
 import { ArrowDown, ArrowUp, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AdminDataTable } from '../../components/admin/AdminDataTable.jsx';
-import { BackendNotice } from '../../components/admin/BackendNotice.jsx';
-import { Badge, Button, ConfirmDialog, Input, Modal, Textarea, Toast, Toggle } from '../../components/ui/index.js';
-import { sampleCategories } from '../../data/siteData.js';
+import { AdminToast, makeToast } from '../../components/admin/AdminToast.jsx';
+import { Badge, Button, ConfirmDialog, ErrorBanner, Input, Modal, Textarea, Toggle } from '../../components/ui/index.js';
+import { getApiErrorMessage, getApiFieldErrors } from '../../store/api/baseApi.js';
+import {
+  useCreateCategoryMutation,
+  useDeleteCategoryMutation,
+  useGetAdminCategoriesQuery,
+  useUpdateCategoryMutation,
+} from '../../store/api/categoryApi.js';
 
 export function AdminCategoriesPage() {
-  const [categories, setCategories] = useState(sampleCategories);
+  const { data, isLoading, isError, error, refetch } = useGetAdminCategoriesQuery();
+  const [createCategory, { isLoading: isCreating }] = useCreateCategoryMutation();
+  const [updateCategory, { isLoading: isUpdating }] = useUpdateCategoryMutation();
+  const [deleteCategory, { isLoading: isDeleting }] = useDeleteCategoryMutation();
+
   const [query, setQuery] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -14,15 +24,15 @@ export function AdminCategoriesPage() {
   const [slug, setSlug] = useState('');
   const [description, setDescription] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState(null);
 
+  const categories = useMemo(() => data ?? [], [data]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return categories
-      .filter((c) => !q || c.name.toLowerCase().includes(q) || c.slug.includes(q))
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+    return categories.filter((c) => !q || c.name.toLowerCase().includes(q) || c.slug.includes(q));
   }, [categories, query]);
 
   const openCreate = () => {
@@ -31,6 +41,7 @@ export function AdminCategoriesPage() {
     setSlug('');
     setDescription('');
     setIsActive(true);
+    setFieldErrors({});
     setFormError('');
     setModalOpen(true);
   };
@@ -41,84 +52,68 @@ export function AdminCategoriesPage() {
     setSlug(cat.slug);
     setDescription(cat.description ?? '');
     setIsActive(cat.isActive);
+    setFieldErrors({});
     setFormError('');
     setModalOpen(true);
   };
 
-  const saveCategory = (e) => {
-    e.preventDefault();
+  const saveCategory = async (e) => {
+    e?.preventDefault();
     if (!name.trim()) {
-      setFormError('Category name is required.');
+      setFieldErrors({ name: 'Category name is required.' });
       return;
     }
-    const cleanSlug =
-      slug.trim() ||
-      name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '');
+    setFieldErrors({});
+    setFormError('');
 
-    if (editing) {
-      setCategories((prev) =>
-        prev.map((c) => (c.id === editing.id ? { ...c, name: name.trim(), slug: cleanSlug, description, isActive } : c)),
-      );
-    } else {
-      setCategories((prev) => [
-        ...prev,
-        {
-          id: `cat-${Date.now()}`,
-          name: name.trim(),
-          slug: cleanSlug,
-          description,
-          sortOrder: prev.length + 1,
-          isActive,
-          projectCount: 0,
-        },
-      ]);
+    const body = {
+      name: name.trim(),
+      description,
+      isActive,
+      ...(slug.trim() ? { slug: slug.trim() } : {}),
+    };
+
+    try {
+      if (editing) {
+        await updateCategory({ id: editing.id, ...body }).unwrap();
+      } else {
+        await createCategory({ ...body, sortOrder: categories.length }).unwrap();
+      }
+      setModalOpen(false);
+      setToast(makeToast('success', editing ? 'Category updated' : 'Category created'));
+    } catch (err) {
+      setFieldErrors(getApiFieldErrors(err));
+      setFormError(getApiErrorMessage(err, 'Could not save the category.'));
     }
-
-    setModalOpen(false);
-    setToast({
-      id: Date.now(),
-      variant: 'info',
-      title: editing ? 'Category updated locally' : 'Category added locally',
-      message: 'Backend persistence will connect in the Express/MongoDB phase.',
-    });
   };
 
-  const moveCategory = (id, dir) => {
-    setCategories((prev) => {
-      const sorted = [...prev].sort((a, b) => a.sortOrder - b.sortOrder);
-      const idx = sorted.findIndex((c) => c.id === id);
-      const target = idx + dir;
-      if (target < 0 || target >= sorted.length) return prev;
-      const tempOrder = sorted[idx].sortOrder;
-      sorted[idx] = { ...sorted[idx], sortOrder: sorted[target].sortOrder };
-      sorted[target] = { ...sorted[target], sortOrder: tempOrder };
-      return sorted;
-    });
+  const moveCategory = async (id, dir) => {
+    const ordered = [...categories];
+    const idx = ordered.findIndex((c) => c.id === id);
+    const target = idx + dir;
+    if (target < 0 || target >= ordered.length) return;
+    [ordered[idx], ordered[target]] = [ordered[target], ordered[idx]];
+
+    const changes = ordered
+      .map((cat, index) => ({ cat, index }))
+      .filter(({ cat, index }) => cat.sortOrder !== index);
+    try {
+      await Promise.all(changes.map(({ cat, index }) => updateCategory({ id: cat.id, sortOrder: index }).unwrap()));
+    } catch (err) {
+      setToast(makeToast('error', 'Could not reorder categories', getApiErrorMessage(err)));
+    }
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteTarget) return;
-    if (deleteTarget.projectCount > 0) {
-      setToast({
-        id: Date.now(),
-        variant: 'warning',
-        title: 'Category is in use',
-        message: `"${deleteTarget.name}" has ${deleteTarget.projectCount} assigned project(s). Reassign projects before deleting.`,
-      });
+    try {
+      await deleteCategory(deleteTarget.id).unwrap();
+      setToast(makeToast('success', 'Category deleted', `"${deleteTarget.name}" was removed.`));
+    } catch (err) {
+      setToast(makeToast('error', 'Could not delete category', getApiErrorMessage(err)));
+    } finally {
       setDeleteTarget(null);
-      return;
     }
-    setCategories((prev) => prev.filter((c) => c.id !== deleteTarget.id));
-    setToast({
-      id: Date.now(),
-      variant: 'info',
-      title: 'Removed locally',
-      message: `"${deleteTarget.name}" removed from preview state.`,
-    });
-    setDeleteTarget(null);
   };
 
   const columns = [
@@ -134,19 +129,11 @@ export function AdminCategoriesPage() {
         </div>
       ),
     },
-    {
-      key: 'projectCount',
-      label: 'Projects',
-      cellClassName: 'font-mono text-xs',
-    },
+    { key: 'projectCount', label: 'Projects', cellClassName: 'font-mono text-xs' },
     {
       key: 'status',
       label: 'Status',
-      render: (row) => (
-        <Badge variant={row.isActive ? 'success' : 'default'}>
-          {row.isActive ? 'Active' : 'Inactive'}
-        </Badge>
-      ),
+      render: (row) => <Badge variant={row.isActive ? 'success' : 'default'}>{row.isActive ? 'Active' : 'Inactive'}</Badge>,
     },
     {
       key: 'order',
@@ -180,10 +167,10 @@ export function AdminCategoriesPage() {
     },
   ];
 
+  const inUse = deleteTarget?.projectCount > 0;
+
   return (
     <div className="flex flex-col gap-gutter-lg">
-      <BackendNotice />
-
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <Input
           label="Search Categories"
@@ -199,11 +186,14 @@ export function AdminCategoriesPage() {
         </Button>
       </div>
 
+      {isError && <ErrorBanner title="Could not load categories" message={getApiErrorMessage(error)} onRetry={refetch} />}
+
       <AdminDataTable
         columns={columns}
         rows={filtered}
-        emptyTitle="No matching categories"
-        emptyDescription="Try another search term or add a category."
+        isLoading={isLoading}
+        emptyTitle={query ? 'No matching categories' : 'No categories yet'}
+        emptyDescription={query ? 'Try another search term.' : 'Add a category such as Wedding or Portraits to organise projects.'}
       />
 
       <Modal
@@ -215,24 +205,28 @@ export function AdminCategoriesPage() {
             <Button variant="secondary" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={saveCategory}>{editing ? 'Update' : 'Create'}</Button>
+            <Button onClick={saveCategory} disabled={isCreating || isUpdating}>
+              {isCreating || isUpdating ? 'Saving…' : editing ? 'Update' : 'Create'}
+            </Button>
           </>
         }
       >
         <form onSubmit={saveCategory} className="flex flex-col gap-4">
+          {formError && !fieldErrors.name && !fieldErrors.slug && <ErrorBanner title="Could not save" message={formError} />}
           <Input
             label="Name"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
-            error={formError}
+            error={fieldErrors.name}
             placeholder="e.g., Wedding"
           />
           <Input
             label="Slug"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
-            placeholder="wedding"
+            error={fieldErrors.slug}
+            placeholder="Generated from the name if left empty"
           />
           <Textarea
             label="Description"
@@ -241,41 +235,26 @@ export function AdminCategoriesPage() {
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Short category summary..."
           />
-          <Toggle
-            checked={isActive}
-            onChange={setIsActive}
-            label="Active"
-            description="Visible on public portfolio filters."
-          />
+          <Toggle checked={isActive} onChange={setIsActive} label="Active" description="Visible on public portfolio filters." />
         </form>
       </Modal>
 
       <ConfirmDialog
         open={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={confirmDelete}
-        title={deleteTarget?.projectCount > 0 ? 'Category in use' : 'Delete category?'}
+        onConfirm={inUse ? () => setDeleteTarget(null) : confirmDelete}
+        isLoading={isDeleting}
+        title={inUse ? 'Category in use' : 'Delete category?'}
         description={
-          deleteTarget?.projectCount > 0
-            ? `"${deleteTarget.name}" is used by ${deleteTarget.projectCount} sample project(s). Reassign projects before deleting.`
-            : `Remove "${deleteTarget?.name}" from this preview list?`
+          inUse
+            ? `"${deleteTarget.name}" is used by ${deleteTarget.projectCount} project(s). Reassign or delete those projects before deleting this category.`
+            : `"${deleteTarget?.name}" will be permanently deleted.`
         }
-        confirmLabel={deleteTarget?.projectCount > 0 ? 'Acknowledge' : 'Remove'}
-        variant={deleteTarget?.projectCount > 0 ? 'primary' : 'danger'}
+        confirmLabel={inUse ? 'OK' : 'Delete'}
+        variant={inUse ? 'primary' : 'danger'}
       />
 
-      {toast && (
-        <div className="fixed right-4 bottom-4 z-50 w-[calc(100%-2rem)] max-w-sm sm:right-6 sm:bottom-6">
-          <Toast
-            key={toast.id}
-            variant={toast.variant}
-            title={toast.title}
-            message={toast.message}
-            duration={4000}
-            onClose={() => setToast(null)}
-          />
-        </div>
-      )}
+      <AdminToast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

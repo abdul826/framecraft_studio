@@ -1,19 +1,66 @@
 import { ArrowLeft, Expand, MapPin, PlayCircle } from 'lucide-react';
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ContactCTAStrip } from '../components/home/ContactCTAStrip.jsx';
 import { ProjectCard } from '../components/home/ProjectCard.jsx';
 import { MediaLightbox } from '../components/public/MediaLightbox.jsx';
+import { RichText } from '../components/public/RichText.jsx';
 import { VideoPlayer } from '../components/public/VideoPlayer.jsx';
-import { Badge, Button, EmptyState } from '../components/ui/index.js';
-import { sampleHomepageConfig } from '../data/homepageData.js';
-import { publishedProjects } from '../data/siteData.js';
+import { Badge, Button, EmptyState, ErrorBanner, Skeleton } from '../components/ui/index.js';
+import { digitsOnly, projectDetailToUi, projectToCard } from '../lib/adapters.js';
+import { useSeo } from '../lib/useSeo.js';
+import { getApiErrorMessage } from '../store/api/baseApi.js';
+import { useGetProjectQuery, useGetProjectsQuery } from '../store/api/projectApi.js';
+import { useGetSiteQuery } from '../store/api/siteApi.js';
 
-export function ProjectDetailsPage({ projects = publishedProjects }) {
+export function ProjectDetailsPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
-  const project = projects.find((item) => item.slug === slug);
+  const projectQuery = useGetProjectQuery(slug);
+  const site = useGetSiteQuery();
+  const project = useMemo(
+    () => (projectQuery.data ? projectDetailToUi(projectQuery.data) : null),
+    [projectQuery.data],
+  );
+
+  // The API resolves renamed slugs; move the address bar to the current URL.
+  useEffect(() => {
+    if (project && project.slug !== slug) navigate(`/portfolio/${project.slug}`, { replace: true });
+  }, [project, slug, navigate]);
+  const related = useGetProjectsQuery(
+    { category: project?.categorySlug, limit: 3 },
+    { skip: !project?.categorySlug },
+  );
+
+  useSeo({
+    title: project?.seoTitle || (project ? `${project.title} — ${site.data?.brandName ?? 'FrameCraft Studio'}` : undefined),
+    description: project?.seoDescription || project?.summary,
+    image: project?.coverImage?.src,
+  });
+
+  if (projectQuery.isLoading) {
+    return (
+      <section className="mx-auto flex max-w-[1280px] flex-col gap-gutter-lg px-gutter-lg py-section-md sm:px-gutter-xl">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-12 w-2/3" />
+        <Skeleton className="aspect-[16/9] w-full" />
+      </section>
+    );
+  }
+
+  if (projectQuery.isError && projectQuery.error?.status !== 404) {
+    return (
+      <section className="mx-auto max-w-[1280px] px-gutter-lg py-section-md sm:px-gutter-xl">
+        <ErrorBanner
+          title="Could not load this project"
+          message={getApiErrorMessage(projectQuery.error)}
+          onRetry={projectQuery.refetch}
+        />
+      </section>
+    );
+  }
 
   if (!project) {
     return (
@@ -34,10 +81,10 @@ export function ProjectDetailsPage({ projects = publishedProjects }) {
 
   const gallery = project.gallery ?? [];
   const videoItems = gallery.filter((item) => item.type === 'video');
-  const relatedProjects = projects
+  const relatedProjects = (related.data?.items ?? [])
     .filter((item) => item.slug !== project.slug)
-    .sort((a, b) => (a.categorySlug === project.categorySlug ? -1 : b.categorySlug === project.categorySlug ? 1 : 0))
-    .slice(0, 2);
+    .slice(0, 2)
+    .map(projectToCard);
 
   return (
     <>
@@ -84,14 +131,8 @@ export function ProjectDetailsPage({ projects = publishedProjects }) {
           </div>
         )}
 
-        {/* Story / Sample Description */}
-        {project.description && (
-          <div className="max-w-prose">
-            <p className="font-body text-base leading-relaxed text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {project.description}
-            </p>
-          </div>
-        )}
+        {/* Story */}
+        {project.description && <RichText text={project.description} className="max-w-prose" />}
 
         {/* Ordered Photo & Video Gallery */}
         <section className="flex flex-col gap-gutter-lg border-t border-light-outline-variant pt-gutter-xl dark:border-dark-outline-variant">
@@ -176,8 +217,11 @@ export function ProjectDetailsPage({ projects = publishedProjects }) {
 
       <ContactCTAStrip
         contact={{
-          ...sampleHomepageConfig.contactCta,
           headline: 'Planning a similar celebration?',
+          whatsappNumber: digitsOnly(site.data?.whatsapp) || null,
+          phoneNumber: digitsOnly(site.data?.phone) ? site.data.phone : null,
+          whatsappMessage: site.data?.whatsappMessage,
+          contactPageTo: '/contact',
         }}
       />
 

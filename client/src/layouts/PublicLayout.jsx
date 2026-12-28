@@ -1,13 +1,30 @@
 import { Aperture, Menu, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { publicNavItems, siteConfig } from '../data/siteConfig.js';
+import { publicNavItems, siteConfig as fallbackConfig } from '../data/siteConfig.js';
 import { ThemeToggle } from '../components/ThemeToggle.jsx';
 import { Button } from '../components/ui/index.js';
+import { useGetSiteQuery } from '../store/api/siteApi.js';
 
 export function PublicLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { pathname } = useLocation();
+  const { data: site } = useGetSiteQuery();
+
+  // Brand details come from the CMS; static values are only a fallback while loading or offline.
+  const siteConfig = {
+    brandName: site?.brandName ?? fallbackConfig.brandName,
+    tagline: site?.tagline ?? fallbackConfig.tagline,
+    location: site?.location ?? fallbackConfig.location,
+    serviceArea: site?.serviceAreas?.length ? `Serving ${site.serviceAreas.join(', ')}` : '',
+    phone: site?.phone || '',
+    email: site?.email || '',
+    socialLinks: [
+      { label: 'Instagram', href: site?.socialLinks?.instagram },
+      { label: 'YouTube', href: site?.socialLinks?.youtube },
+      { label: 'Facebook', href: site?.socialLinks?.facebook },
+    ].filter((social) => social.href),
+  };
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -209,15 +226,27 @@ export function PublicLayout() {
             <span className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {siteConfig.location}
             </span>
-            <span className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {siteConfig.serviceArea}
-            </span>
-            <span className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {siteConfig.phoneDisplay}
-            </span>
-            <span className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              {siteConfig.emailDisplay}
-            </span>
+            {siteConfig.serviceArea && (
+              <span className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                {siteConfig.serviceArea}
+              </span>
+            )}
+            {siteConfig.phone && (
+              <a
+                href={`tel:${siteConfig.phone.replace(/[^\d+]/g, '')}`}
+                className="w-fit text-sm text-light-on-surface-variant hover:text-light-primary dark:text-dark-on-surface-variant dark:hover:text-dark-primary"
+              >
+                {siteConfig.phone}
+              </a>
+            )}
+            {siteConfig.email && (
+              <a
+                href={`mailto:${siteConfig.email}`}
+                className="w-fit text-sm text-light-on-surface-variant hover:text-light-primary dark:text-dark-on-surface-variant dark:hover:text-dark-primary"
+              >
+                {siteConfig.email}
+              </a>
+            )}
           </div>
 
           <div className="flex flex-col gap-gutter-sm">
@@ -229,7 +258,8 @@ export function PublicLayout() {
                 <a
                   key={social.label}
                   href={social.href}
-                  aria-label={`${social.label} (placeholder link)`}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="text-sm text-light-on-surface-variant transition-colors duration-150 hover:text-light-primary dark:text-dark-on-surface-variant dark:hover:text-dark-primary"
                 >
                   {social.label}

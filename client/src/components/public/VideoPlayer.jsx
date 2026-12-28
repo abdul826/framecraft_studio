@@ -39,10 +39,10 @@ export function VideoPlayer({ videoUrl, posterImage, caption, className = '' }) 
           <PlayCircle className="h-7 w-7" aria-hidden="true" />
         </span>
         <p className="font-label text-sm font-medium text-dark-on-surface">
-          {failed ? 'Video could not be loaded — showing fallback poster' : 'Video preview placeholder'}
+          {failed ? 'Video could not be loaded — showing fallback poster' : 'Video unavailable'}
         </p>
         <p className="max-w-md text-xs text-dark-on-surface-variant">
-          Real video playback connects once studio footage is uploaded to the media CDN.
+          {failed ? 'Please try again later.' : 'This film has not been uploaded yet.'}
         </p>
       </div>
     </div>

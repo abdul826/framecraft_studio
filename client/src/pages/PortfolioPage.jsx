@@ -1,40 +1,62 @@
 import { Camera, PlayCircle } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CategoryFilterBar } from '../components/public/CategoryFilterBar.jsx';
 import { Button, EmptyState, ErrorBanner, Skeleton } from '../components/ui/index.js';
-import { publishedProjects, sampleCategories } from '../data/siteData.js';
+import { projectToCard } from '../lib/adapters.js';
+import { useSeo } from '../lib/useSeo.js';
+import { getApiErrorMessage } from '../store/api/baseApi.js';
+import { useGetCategoriesQuery } from '../store/api/categoryApi.js';
+import { useGetProjectsQuery } from '../store/api/projectApi.js';
 
-const PAGE_SIZE = 6;
+const PAGE_SIZE = 9;
 
-export function PortfolioPage({
-  projects = publishedProjects,
-  categories = sampleCategories.filter((c) => c.isActive),
-  isLoading = false,
-  error = null,
-  onRetry,
-}) {
+export function PortfolioPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialCategory = searchParams.get('category') || 'all';
-  const [activeCategory, setActiveCategory] = useState(initialCategory);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const activeCategory = searchParams.get('category') || 'all';
+  const [page, setPage] = useState(1);
+  const [loaded, setLoaded] = useState([]);
+
+  useSeo({
+    title: 'Portfolio — FrameCraft Studio',
+    description: 'Published photography and film projects across weddings, events, portraits, automobiles and commercial work.',
+  });
+
+  const categoriesQuery = useGetCategoriesQuery();
+  const categories = useMemo(
+    () => (categoriesQuery.data ?? []).filter((c) => c.projectCount > 0),
+    [categoriesQuery.data],
+  );
+
+  const projectsQuery = useGetProjectsQuery({
+    page,
+    limit: PAGE_SIZE,
+    ...(activeCategory !== 'all' ? { category: activeCategory } : {}),
+  });
+  const { currentData, isFetching, error, refetch } = projectsQuery;
+  const isLoading = !currentData && isFetching && loaded.length === 0;
+  const total = currentData?.pagination?.total ?? loaded.length;
+
+  useEffect(() => {
+    if (!currentData) return;
+    setLoaded((prev) => {
+      if (page === 1) return currentData.items;
+      const known = new Set(prev.map((item) => item.id));
+      return [...prev, ...currentData.items.filter((item) => !known.has(item.id))];
+    });
+  }, [currentData, page]);
 
   const filterOptions = useMemo(
     () => [{ slug: 'all', name: 'All' }, ...categories.map((c) => ({ slug: c.slug, name: c.name }))],
     [categories],
   );
 
-  const filteredProjects = useMemo(() => {
-    if (activeCategory === 'all') return projects;
-    return projects.filter((p) => p.categorySlug === activeCategory);
-  }, [activeCategory, projects]);
-
-  const visibleProjects = filteredProjects.slice(0, visibleCount);
-  const hasMore = visibleCount < filteredProjects.length;
+  const visibleProjects = useMemo(() => loaded.map(projectToCard), [loaded]);
+  const hasMore = loaded.length < total;
 
   const handleCategoryChange = (slug) => {
-    setActiveCategory(slug);
-    setVisibleCount(PAGE_SIZE);
+    setPage(1);
+    setLoaded([]);
     if (slug === 'all') {
       searchParams.delete('category');
       setSearchParams(searchParams, { replace: true });
@@ -54,7 +76,7 @@ export function PortfolioPage({
           Selected Photography &amp; Films
         </h1>
         <p className="max-w-2xl text-pretty font-body text-base leading-relaxed text-light-on-surface-variant sm:text-lg dark:text-dark-on-surface-variant">
-          Explore published commissions across weddings, pre-weddings, cinematography, portraits, automobiles, and commercial storytelling. Sample projects shown until live CMS data is connected.
+          Explore published commissions across weddings, pre-weddings, cinematography, portraits, automobiles, and commercial storytelling.
         </p>
 
         <CategoryFilterBar
@@ -70,8 +92,8 @@ export function PortfolioPage({
       {error && (
         <ErrorBanner
           title="Could not load portfolio projects"
-          message={error}
-          onRetry={onRetry}
+          message={getApiErrorMessage(error)}
+          onRetry={refetch}
         />
       )}
 
@@ -162,14 +184,15 @@ export function PortfolioPage({
           {/* Load More Pagination UI */}
           <div className="flex flex-col items-center gap-3 pt-4">
             <p className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Showing {visibleProjects.length} of {filteredProjects.length} published sample projects
+              Showing {visibleProjects.length} of {total} projects
             </p>
             {hasMore && (
               <Button
                 variant="outline"
-                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                disabled={isFetching}
+                onClick={() => setPage((prev) => prev + 1)}
               >
-                Load More Projects
+                {isFetching ? 'Loading…' : 'Load More Projects'}
               </Button>
             )}
           </div>

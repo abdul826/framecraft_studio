@@ -1,53 +1,73 @@
 import { Pencil, Plus, Search, Star, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminDataTable } from '../../components/admin/AdminDataTable.jsx';
-import { BackendNotice } from '../../components/admin/BackendNotice.jsx';
-import { Badge, Button, ConfirmDialog, Input, Select, Toast } from '../../components/ui/index.js';
-import { sampleCategories, sampleProjects } from '../../data/siteData.js';
+import { AdminToast, makeToast } from '../../components/admin/AdminToast.jsx';
+import { Badge, Button, ConfirmDialog, ErrorBanner, Input, Select } from '../../components/ui/index.js';
+import { getApiErrorMessage } from '../../store/api/baseApi.js';
+import { useGetAdminCategoriesQuery } from '../../store/api/categoryApi.js';
+import {
+  useDeleteProjectMutation,
+  useGetAdminProjectsQuery,
+  useUpdateProjectMutation,
+} from '../../store/api/projectApi.js';
+
+const PAGE_SIZE = 10;
 
 export function AdminProjectsPage() {
-  const [projects, setProjects] = useState(sampleProjects);
-  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [page, setPage] = useState(1);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [toast, setToast] = useState(null);
 
-  const filtered = useMemo(() => {
-    return projects.filter((project) => {
-      const matchesQuery =
-        !query.trim() ||
-        project.title.toLowerCase().includes(query.toLowerCase()) ||
-        project.category.toLowerCase().includes(query.toLowerCase());
-      const matchesStatus = statusFilter === 'all' || project.status === statusFilter;
-      const matchesCategory = categoryFilter === 'all' || project.categorySlug === categoryFilter;
-      return matchesQuery && matchesStatus && matchesCategory;
-    });
-  }, [categoryFilter, projects, query, statusFilter]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
-  const toggleFeatured = (id) => {
-    setProjects((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, isFeatured: !p.isFeatured } : p)),
-    );
-    setToast({
-      id: Date.now(),
-      variant: 'info',
-      title: 'Featured state updated locally',
-      message: 'Backend persistence will be wired in the API integration phase.',
-    });
+  const params = {
+    page,
+    limit: PAGE_SIZE,
+    ...(debouncedSearch ? { q: debouncedSearch } : {}),
+    ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+    ...(categoryFilter !== 'all' ? { categoryId: categoryFilter } : {}),
+  };
+  const projectsQuery = useGetAdminProjectsQuery(params);
+  const categoriesQuery = useGetAdminCategoriesQuery();
+  const [updateProject] = useUpdateProjectMutation();
+  const [deleteProject, { isLoading: isDeleting }] = useDeleteProjectMutation();
+
+  const rows = projectsQuery.data?.items ?? [];
+  const pagination = projectsQuery.data?.pagination;
+
+  const resetPage = (setter) => (value) => {
+    setter(value);
+    setPage(1);
   };
 
-  const confirmDelete = () => {
+  const toggleFeatured = async (project) => {
+    try {
+      await updateProject({ id: project.id, isFeatured: !project.isFeatured }).unwrap();
+      setToast(makeToast('success', project.isFeatured ? 'Removed from featured' : 'Marked as featured'));
+    } catch (err) {
+      setToast(makeToast('error', 'Could not update featured state', getApiErrorMessage(err)));
+    }
+  };
+
+  const confirmDelete = async () => {
     if (!deleteTarget) return;
-    setProjects((prev) => prev.filter((p) => p.id !== deleteTarget.id));
-    setToast({
-      id: Date.now(),
-      variant: 'info',
-      title: 'Removed from preview list',
-      message: `"${deleteTarget.title}" removed in local state only — refresh restores sample data.`,
-    });
-    setDeleteTarget(null);
+    try {
+      await deleteProject(deleteTarget.id).unwrap();
+      setToast(makeToast('success', 'Project deleted', `"${deleteTarget.title}" was removed.`));
+      if (rows.length === 1 && page > 1) setPage((prev) => prev - 1);
+    } catch (err) {
+      setToast(makeToast('error', 'Could not delete project', getApiErrorMessage(err)));
+    } finally {
+      setDeleteTarget(null);
+    }
   };
 
   const columns = [
@@ -58,7 +78,7 @@ export function AdminProjectsPage() {
         <div className="flex items-center gap-3">
           {row.coverImage && (
             <img
-              src={row.coverImage.src}
+              src={row.coverImage.thumbnailUrl || row.coverImage.url}
               alt=""
               className="h-10 w-14 shrink-0 rounded-sm object-cover"
             />
@@ -72,7 +92,7 @@ export function AdminProjectsPage() {
         </div>
       ),
     },
-    { key: 'category', label: 'Category' },
+    { key: 'category', label: 'Category', render: (row) => row.category?.name ?? '—' },
     {
       key: 'status',
       label: 'Status',
@@ -88,7 +108,7 @@ export function AdminProjectsPage() {
       render: (row) => (
         <button
           type="button"
-          onClick={() => toggleFeatured(row.id)}
+          onClick={() => toggleFeatured(row)}
           aria-label={row.isFeatured ? `Unfeature ${row.title}` : `Feature ${row.title}`}
           className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
             row.isFeatured
@@ -119,23 +139,23 @@ export function AdminProjectsPage() {
     },
   ];
 
+  const hasFilters = Boolean(debouncedSearch) || statusFilter !== 'all' || categoryFilter !== 'all';
+
   return (
     <div className="flex flex-col gap-gutter-lg">
-      <BackendNotice />
-
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
           <Input
             label="Search"
             placeholder="Search projects..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            value={search}
+            onChange={(e) => resetPage(setSearch)(e.target.value)}
             leftIcon={<Search className="h-4 w-4" />}
           />
           <Select
             label="Status"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => resetPage(setStatusFilter)(e.target.value)}
             options={[
               { value: 'all', label: 'All Statuses' },
               { value: 'published', label: 'Published' },
@@ -145,10 +165,10 @@ export function AdminProjectsPage() {
           <Select
             label="Category"
             value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            onChange={(e) => resetPage(setCategoryFilter)(e.target.value)}
             options={[
               { value: 'all', label: 'All Categories' },
-              ...sampleCategories.map((c) => ({ value: c.slug, label: c.name })),
+              ...(categoriesQuery.data ?? []).map((c) => ({ value: c.id, label: c.name })),
             ]}
           />
         </div>
@@ -159,50 +179,75 @@ export function AdminProjectsPage() {
         </Button>
       </div>
 
+      {projectsQuery.isError && (
+        <ErrorBanner
+          title="Could not load projects"
+          message={getApiErrorMessage(projectsQuery.error)}
+          onRetry={projectsQuery.refetch}
+        />
+      )}
+
       <AdminDataTable
         columns={columns}
-        rows={filtered}
-        emptyTitle="No matching projects"
-        emptyDescription="Adjust your search or filter selections."
+        rows={rows}
+        isLoading={projectsQuery.isLoading}
+        emptyTitle={hasFilters ? 'No matching projects' : 'No projects yet'}
+        emptyDescription={
+          hasFilters ? 'Adjust your search or filter selections.' : 'Create your first project to get started.'
+        }
         emptyAction={
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setQuery('');
-              setStatusFilter('all');
-              setCategoryFilter('all');
-            }}
-          >
-            Clear Filters
-          </Button>
+          hasFilters ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setSearch('');
+                setStatusFilter('all');
+                setCategoryFilter('all');
+                setPage(1);
+              }}
+            >
+              Clear Filters
+            </Button>
+          ) : (
+            <Button as={Link} to="/admin/projects/new">
+              Add Project
+            </Button>
+          )
         }
       />
+
+      {pagination && pagination.totalPages > 1 && (
+        <div className="flex items-center justify-between gap-3">
+          <span className="font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            Page {pagination.page} of {pagination.totalPages} · {pagination.total} projects
+          </span>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={page >= pagination.totalPages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
+        isLoading={isDeleting}
         title="Delete project?"
-        description={
-          deleteTarget
-            ? `Remove "${deleteTarget.title}" from this preview list? No database record is modified.`
-            : ''
-        }
-        confirmLabel="Remove"
+        description={deleteTarget ? `"${deleteTarget.title}" will be permanently deleted. This cannot be undone.` : ''}
+        confirmLabel="Delete"
       />
 
-      {toast && (
-        <div className="fixed right-4 bottom-4 z-50 w-[calc(100%-2rem)] max-w-sm sm:right-6 sm:bottom-6">
-          <Toast
-            key={toast.id}
-            variant={toast.variant}
-            title={toast.title}
-            message={toast.message}
-            duration={4000}
-            onClose={() => setToast(null)}
-          />
-        </div>
-      )}
+      <AdminToast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

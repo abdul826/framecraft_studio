@@ -1,29 +1,36 @@
 import { ArrowRight, Briefcase, FolderKanban, LayoutTemplate, Pencil, Plus, Settings } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { AdminDataTable } from '../../components/admin/AdminDataTable.jsx';
-import { BackendNotice } from '../../components/admin/BackendNotice.jsx';
-import { Badge, Button } from '../../components/ui/index.js';
-import { sampleCategories, sampleProjects, sampleServices } from '../../data/siteData.js';
+import { Badge, Button, ErrorBanner, Skeleton } from '../../components/ui/index.js';
+import { getApiErrorMessage } from '../../store/api/baseApi.js';
+import { useGetAdminCategoriesQuery } from '../../store/api/categoryApi.js';
+import { useGetAdminProjectsQuery } from '../../store/api/projectApi.js';
+import { useGetAdminServicesQuery } from '../../store/api/serviceApi.js';
 
 const QUICK_ACTIONS = [
-  { label: 'Upload Media', description: 'Preview drag-and-drop media uploads.', to: '/admin/media', icon: FolderKanban },
+  { label: 'Upload Media', description: 'Upload photos and videos to the media library.', to: '/admin/media', icon: FolderKanban },
   { label: 'Hero Mode', description: 'Configure Video or Slideshow mode.', to: '/admin/homepage', icon: LayoutTemplate },
   { label: 'Manage Services', description: 'Update service descriptions and order.', to: '/admin/services', icon: Briefcase },
   { label: 'Contact Details', description: 'Configure WhatsApp, phone, and socials.', to: '/admin/settings', icon: Settings },
 ];
 
 export function AdminDashboardPage() {
-  const publishedCount = sampleProjects.filter((p) => p.status === 'published').length;
-  const draftCount = sampleProjects.filter((p) => p.status === 'draft').length;
-  const activeServicesCount = sampleServices.filter((s) => s.isActive).length;
-  const activeCategoriesCount = sampleCategories.filter((c) => c.isActive).length;
+  const recent = useGetAdminProjectsQuery({ limit: 5 });
+  const published = useGetAdminProjectsQuery({ limit: 1, status: 'published' });
+  const drafts = useGetAdminProjectsQuery({ limit: 1, status: 'draft' });
+  const services = useGetAdminServicesQuery();
+  const categories = useGetAdminCategoriesQuery();
+
+  const queries = [recent, published, drafts, services, categories];
+  const isLoading = queries.some((query) => query.isLoading);
+  const failed = queries.find((query) => query.isError);
 
   const stats = [
-    { label: 'Total Projects', value: sampleProjects.length },
-    { label: 'Published', value: publishedCount },
-    { label: 'Drafts', value: draftCount },
-    { label: 'Active Services', value: activeServicesCount },
-    { label: 'Categories', value: activeCategoriesCount },
+    { label: 'Total Projects', value: recent.data?.pagination?.total ?? 0 },
+    { label: 'Published', value: published.data?.pagination?.total ?? 0 },
+    { label: 'Drafts', value: drafts.data?.pagination?.total ?? 0 },
+    { label: 'Active Services', value: (services.data ?? []).filter((s) => s.isActive).length },
+    { label: 'Categories', value: (categories.data ?? []).filter((c) => c.isActive).length },
   ];
 
   const columns = [
@@ -34,7 +41,7 @@ export function AdminDashboardPage() {
         <div className="flex items-center gap-3">
           {row.coverImage && (
             <img
-              src={row.coverImage.src}
+              src={row.coverImage.thumbnailUrl || row.coverImage.url}
               alt=""
               className="h-10 w-14 shrink-0 rounded-sm object-cover"
             />
@@ -45,7 +52,7 @@ export function AdminDashboardPage() {
         </div>
       ),
     },
-    { key: 'category', label: 'Category' },
+    { key: 'category', label: 'Category', render: (row) => row.category?.name ?? '—' },
     {
       key: 'status',
       label: 'Status',
@@ -59,6 +66,7 @@ export function AdminDashboardPage() {
       key: 'updatedAt',
       label: 'Updated',
       cellClassName: 'font-mono text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant',
+      render: (row) => new Date(row.updatedAt).toLocaleDateString(),
     },
     {
       key: 'actions',
@@ -75,10 +83,15 @@ export function AdminDashboardPage() {
 
   return (
     <div className="flex flex-col gap-gutter-xl">
-      <BackendNotice message="Sample counts and recent projects shown for UI preview. Live MongoDB metrics and authentication connect in the backend phase." />
+      {failed && (
+        <ErrorBanner
+          title="Could not load dashboard data"
+          message={getApiErrorMessage(failed.error)}
+          onRetry={() => queries.forEach((query) => query.isError && query.refetch())}
+        />
+      )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Badge variant="outline">Sample Dashboard Values</Badge>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Button as={Link} to="/admin/projects/new">
           <Plus className="h-4 w-4" aria-hidden="true" />
           Add Project
@@ -95,9 +108,13 @@ export function AdminDashboardPage() {
             <span className="font-label text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {stat.label}
             </span>
-            <span className="font-headline text-3xl font-medium text-light-on-surface dark:text-dark-on-surface">
-              {stat.value}
-            </span>
+            {isLoading ? (
+              <Skeleton className="mt-1 h-8 w-12" />
+            ) : (
+              <span className="font-headline text-3xl font-medium text-light-on-surface dark:text-dark-on-surface">
+                {stat.value}
+              </span>
+            )}
           </article>
         ))}
       </section>
@@ -146,7 +163,12 @@ export function AdminDashboardPage() {
           </Link>
         </div>
 
-        <AdminDataTable columns={columns} rows={sampleProjects.slice(0, 4)} />
+        <AdminDataTable
+          columns={columns}
+          rows={recent.data?.items ?? []}
+          emptyTitle="No projects yet"
+          emptyDescription="Create your first project to see it here."
+        />
       </section>
     </div>
   );

@@ -14,10 +14,11 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { adminNavItems, siteConfig } from '../data/siteConfig.js';
 import { ThemeToggle } from '../components/ThemeToggle.jsx';
-import { Badge } from '../components/ui/index.js';
+import { useSeo } from '../lib/useSeo.js';
+import { useLogoutMutation } from '../store/api/authApi.js';
 
 const ICON_MAP = {
   LayoutDashboard,
@@ -53,7 +54,21 @@ function getPageHeader(pathname) {
 export function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [logout] = useLogoutMutation();
   const pageHeader = getPageHeader(pathname);
+
+  useSeo({ title: `${pageHeader.title} — Studio CMS`, noindex: true });
+
+  const handleSignOut = async () => {
+    setSidebarOpen(false);
+    try {
+      await logout().unwrap();
+    } catch {
+      // The session cookie may already be gone; proceed to the sign-in screen either way.
+    }
+    navigate('/admin/login', { replace: true });
+  };
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -150,14 +165,14 @@ export function AdminLayout() {
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>View Public Site</span>
               </Link>
-              <Link
-                to="/admin/login"
-                onClick={() => setSidebarOpen(false)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-light-on-surface-variant hover:text-error dark:text-dark-on-surface-variant"
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-light-on-surface-variant hover:text-error dark:text-dark-on-surface-variant"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Sign Out</span>
-              </Link>
+              </button>
             </div>
           </nav>
         </div>
@@ -171,14 +186,15 @@ export function AdminLayout() {
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
             <span>View Public Site</span>
           </Link>
-          <Link
-            to="/admin/login"
-            aria-label="Sign out (UI placeholder)"
-            title="Sign out (UI placeholder)"
-            className="inline-flex h-9 w-9 items-center justify-center rounded text-light-on-surface-variant transition-colors duration-150 hover:bg-light-surface-container-high hover:text-error focus-visible:outline-2 focus-visible:outline-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:outline-dark-primary"
+          <button
+            type="button"
+            onClick={handleSignOut}
+            aria-label="Sign out"
+            title="Sign out"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded text-light-on-surface-variant transition-colors duration-150 hover:bg-light-surface-container-high hover:text-error focus-visible:outline-2 focus-visible:outline-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:outline-dark-primary"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
-          </Link>
+          </button>
         </div>
       </aside>
 
@@ -192,7 +208,6 @@ export function AdminLayout() {
                 <h1 className="font-headline text-2xl font-medium text-light-on-surface sm:text-3xl dark:text-dark-on-surface">
                   {pageHeader.title}
                 </h1>
-                <Badge>UI Preview</Badge>
               </div>
               <p className="text-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 {pageHeader.description}

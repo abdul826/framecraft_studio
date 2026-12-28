@@ -1,0 +1,5 @@
+# Public crawlers: keep the CMS out of search results.
+# After deployment, add a line such as: Sitemap: https://YOUR-API-DOMAIN/sitemap.xml
+User-agent: *
+Allow: /
+Disallow: /admin

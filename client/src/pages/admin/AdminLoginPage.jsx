@@ -1,27 +1,40 @@
 import { Aperture, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { BackendNotice } from '../../components/admin/BackendNotice.jsx';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ThemeToggle } from '../../components/ThemeToggle.jsx';
 import { Button, ErrorBanner, Input } from '../../components/ui/index.js';
 import { mockMedia } from '../../data/mockMedia.js';
 import { siteConfig } from '../../data/siteConfig.js';
+import { useSeo } from '../../lib/useSeo.js';
+import { useGetMeQuery, useLoginMutation } from '../../store/api/authApi.js';
+import { getApiErrorMessage } from '../../store/api/baseApi.js';
 
 export function AdminLoginPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [login, { isLoading }] = useLoginMutation();
+  const session = useGetMeQuery();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (event) => {
+  useSeo({ title: 'Studio CMS Sign In', noindex: true });
+
+  const redirectTo = location.state?.from?.startsWith('/admin') ? location.state.from : '/admin';
+
+  if (session.isSuccess) {
+    return <Navigate to={redirectTo} replace />;
+  }
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
     if (!email.trim() || !email.includes('@')) {
       nextErrors.email = 'Enter a valid email address.';
     }
-    if (!password.trim()) {
+    if (!password) {
       nextErrors.password = 'Password is required.';
     }
 
@@ -29,13 +42,13 @@ export function AdminLoginPage() {
     setFormError('');
     if (Object.keys(nextErrors).length > 0) return;
 
-    setIsLoading(true);
-    window.setTimeout(() => {
-      setIsLoading(false);
-      setFormError(
-        'Authentication is not connected yet. Real admin sign-in (secure HttpOnly session cookie + rate limiting) will be wired to POST /api/v1/auth/login during backend integration.',
-      );
-    }, 450);
+    try {
+      await login({ email: email.trim(), password }).unwrap();
+      navigate(redirectTo, { replace: true });
+    } catch (err) {
+      setPassword('');
+      setFormError(getApiErrorMessage(err, 'Sign-in failed. Please try again.'));
+    }
   };
 
   return (
@@ -94,14 +107,14 @@ export function AdminLoginPage() {
               </p>
             </div>
 
-            <BackendNotice message="Frontend login UI preview only — no real authentication or fake session is created." />
+            {location.state?.passwordReset && (
+              <div role="status" className="rounded-md border border-success/40 bg-success/10 px-4 py-3 text-sm text-light-on-surface dark:text-dark-on-surface">
+                Your password was updated. Sign in with the new password.
+              </div>
+            )}
 
             {formError && (
-              <ErrorBanner
-                title="Sign-in endpoint not connected"
-                message={formError}
-                onDismiss={() => setFormError('')}
-              />
+              <ErrorBanner title="Could not sign in" message={formError} onDismiss={() => setFormError('')} />
             )}
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
@@ -142,19 +155,19 @@ export function AdminLoginPage() {
                 </button>
               </div>
 
+              <div className="-mt-1 flex justify-end">
+                <Link
+                  to="/admin/forgot-password"
+                  className="font-label text-xs font-medium text-light-primary underline-offset-4 hover:underline dark:text-dark-primary"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+
               <Button type="submit" disabled={isLoading} className="mt-2 w-full">
-                {isLoading ? 'Checking...' : 'Sign In'}
+                {isLoading ? 'Signing in...' : 'Sign In'}
               </Button>
             </form>
-
-            <div className="border-t border-light-outline-variant pt-4 text-center dark:border-dark-outline-variant">
-              <Link
-                to="/admin"
-                className="font-label text-xs font-medium text-light-primary underline-offset-4 hover:underline dark:text-dark-primary"
-              >
-                Preview Admin CMS Dashboard UI →
-              </Link>
-            </div>
           </div>
         </main>
       </div>

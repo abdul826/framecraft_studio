@@ -1,10 +1,22 @@
 import { ContactCTAStrip } from '../components/home/ContactCTAStrip.jsx';
 import { ServiceCard } from '../components/public/ServiceCard.jsx';
-import { EmptyState } from '../components/ui/index.js';
-import { sampleHomepageConfig } from '../data/homepageData.js';
-import { sampleServices } from '../data/siteData.js';
+import { EmptyState, ErrorBanner, Skeleton } from '../components/ui/index.js';
+import { digitsOnly, serviceToCard } from '../lib/adapters.js';
+import { useSeo } from '../lib/useSeo.js';
+import { getApiErrorMessage } from '../store/api/baseApi.js';
+import { useGetServicesQuery } from '../store/api/serviceApi.js';
+import { useGetSiteQuery } from '../store/api/siteApi.js';
 
-export function ServicesPage({ services = sampleServices.filter((s) => s.isActive) }) {
+export function ServicesPage() {
+  const servicesQuery = useGetServicesQuery();
+  const site = useGetSiteQuery();
+  const services = (servicesQuery.data ?? []).map(serviceToCard);
+
+  useSeo({
+    title: 'Services — FrameCraft Studio',
+    description: 'Photography, cinematography and editing services in Indore, Bhopal and nearby areas.',
+  });
+
   return (
     <>
       <section className="mx-auto flex max-w-[1280px] flex-col gap-gutter-xl px-gutter-lg py-section-sm sm:px-gutter-xl md:py-section-md">
@@ -20,7 +32,19 @@ export function ServicesPage({ services = sampleServices.filter((s) => s.isActiv
           </p>
         </header>
 
-        {services.length === 0 ? (
+        {servicesQuery.isError ? (
+          <ErrorBanner
+            title="Could not load services"
+            message={getApiErrorMessage(servicesQuery.error)}
+            onRetry={servicesQuery.refetch}
+          />
+        ) : servicesQuery.isLoading ? (
+          <div className="grid grid-cols-1 gap-gutter-lg sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <Skeleton key={index} className="h-72 w-full" />
+            ))}
+          </div>
+        ) : services.length === 0 ? (
           <EmptyState
             title="No services listed yet"
             description="Active services managed in the Admin CMS will appear here."
@@ -36,8 +60,11 @@ export function ServicesPage({ services = sampleServices.filter((s) => s.isActiv
 
       <ContactCTAStrip
         contact={{
-          ...sampleHomepageConfig.contactCta,
           headline: 'Ready to plan your shoot?',
+          whatsappNumber: digitsOnly(site.data?.whatsapp) || null,
+          phoneNumber: digitsOnly(site.data?.phone) ? site.data.phone : null,
+          whatsappMessage: site.data?.whatsappMessage,
+          contactPageTo: '/contact',
         }}
       />
     </>
