@@ -2,7 +2,7 @@
 
 **Workspace:** `Wedding-Portfolio`  
 **Working brand:** FrameCraft Studio (temporary, admin-configurable)  
-**Current stage:** Frontend implemented and manually reviewed; backend and real API integration pending.
+**Current stage:** Frontend and backend implemented and connected (Redux Toolkit / RTK Query). Backend verified against MongoDB Atlas; Cloudinary uploads still need a valid `CLOUDINARY_API_SECRET` to be verified end-to-end.
 
 ## 1. Business and product decisions
 
@@ -32,7 +32,7 @@
 - `client/src/components/ui/`: reusable buttons, badges, fields, toggles, dialogs, toast, skeletons, empty/error states.
 - `client/src/components/home/`, `public/`, `admin/`: domain UI components.
 - `client/src/assets/mock/`: 12 deduplicated, optimized WebP placeholder images (~0.92 MB total).
-- Minimal demo content in `client/src/data/siteConfig.js`, `homepageData.js`, `siteData.js`, `mockMedia.js`. These are **not real customer projects**.
+- `client/src/data/siteConfig.js` (nav items and fallback brand text) and `mockMedia.js` (decorative admin-login visual). Sample project/homepage data was removed; all content comes from the API.
 
 ## 4. Implemented public pages
 
@@ -45,31 +45,29 @@
 - `/privacy`: placeholder policy requiring real business/legal review.
 - `*`: branded 404.
 
-## 5. Implemented Admin CMS UI (not yet connected)
+## 5. Admin CMS (connected to the API)
 
-- `/admin/login`, `/admin` dashboard.
-- `/admin/projects`, `/admin/projects/new`, `/admin/projects/:id/edit`.
-- `/admin/media`, `/admin/categories`, `/admin/services`.
-- `/admin/homepage`, `/admin/about`, `/admin/settings`.
-- Forms, preview states, draft/publish controls, upload UI and dialogs are **frontend-only**. Real authentication, authorization, CRUD persistence and media uploads are **not implemented**. Do not claim the CMS is production-secure until backend integration is tested.
+- `/admin/login`, `/admin` dashboard, `/admin/projects` (+ `/new`, `/:id/edit`), `/admin/media`, `/admin/categories`, `/admin/services`, `/admin/homepage`, `/admin/about`, `/admin/settings`.
+- All admin pages use RTK Query (`client/src/store/api/*`) against `/api/v1`. Routes under `/admin` are wrapped by `client/src/app/RequireAdmin.jsx` (session check via `GET /auth/me`); the API enforces authorization independently.
+- Media uploads: signed direct-to-Cloudinary (`POST /admin/media/upload-authorize` -> browser uploads with progress -> `POST /admin/media/complete`).
+- Public pages (`/`, `/portfolio`, `/portfolio/:slug`, `/services`, `/about`, `/contact`, `/privacy`) read from the API; `client/src/lib/adapters.js` maps API payloads to the existing UI component props.
 
-## 6. Verification completed and limitations
+## 6. Backend (`server/`)
 
-- Antigravity reported `npm run build` passing after frontend implementation, with a non-blocking JS chunk-size warning (~514 kB before gzip). Route-level lazy loading/code splitting remains recommended.
-- Antigravity reported HTTP responses for SPA routes and unchanged SHA-256 hashes for `prd.md` and `stitch-design.zip`.
-- Developer manually checked the website UI in localhost and reported no red browser-console errors; earlier verified theme toggle, persistence, navigation, mobile drawer, modal, toast and example toggle.
-- **Not yet established:** complete automated end-to-end tests, real database persistence, secure admin sessions, production SEO, media hosting and deployment readiness.
+- Express 5 + Mongoose 9 + Zod 4, ESM. Entry: `src/server.js` (`npm start` / `npm run dev`), app: `src/app.js`. Modules in `src/modules/{auth,categories,services,projects,site,media}` (model + controller + routes).
+- Auth: bcrypt hashes, JWT in HttpOnly cookie `fc_session`, double-submit CSRF (`fc_csrf` cookie + `x-csrf-token` header; token also returned by `/auth/login` and `/auth/me`), login/mutation rate limits. No public registration.
+- Admin provisioning: set `ADMIN_EMAIL` / `ADMIN_PASSWORD` (min 12 chars) in `server/.env`, run `npm run provision:admin`, then remove `ADMIN_PASSWORD`. Emergency recovery with DB access: `npm run provision:admin -- --reset-password`.
+- Forgot password: `POST /auth/forgot-password` (always the same response; emails the admin a link `CLIENT_URL/admin/reset-password?token=…`) and `POST /auth/reset-password`. The reset JWT lives `PASSWORD_RESET_MINUTES` (default 30), is signed with a key derived from the admin's current password hash (so it is single-use), and a reset sets `passwordChangedAt`, which revokes all earlier sessions. Rate limited. Email delivery is chosen with `MAIL_PROVIDER` (`smtp` default, `resend`, `brevo`; `src/modules/auth/mailer.js`). API providers use HTTPS and work on free hosts that block SMTP ports (e.g. Render free); switching to SMTP on a paid plan later only needs env changes. Variables: `MAIL_FROM`, `RESEND_API_KEY`, `BREVO_API_KEY`, `SMTP_*`. Without any configured provider, non-production prints the email text (including the link) to the server console and production does not send. Client pages: `/admin/forgot-password`, `/admin/reset-password` (the token is stripped from the URL immediately).
+- Public APIs only return published projects in active categories. Renamed project slugs keep working through `previousSlugs`. `GET /sitemap.xml` lists public pages and published projects (uses `SITE_URL`).
+- Zod schemas must not use `.default()` on fields that are also used for PATCH (Zod 4 applies defaults inside `.partial()`); Mongoose model defaults handle creation.
+- Tests: `server`: `npm test` (in-memory MongoDB via `mongodb-memory-server`); `client`: `npm test` (unit tests) and `npm run test:e2e` (Playwright with Edge against an isolated in-memory API, `server/e2e/server.mjs`; set `E2E_BROWSER=chromium` on CI).
 
-## 7. Next work: backend + Redux Toolkit / RTK Query
+## 7. Verification status and remaining work
 
-- Create `server/` with Express, MongoDB Atlas/Mongoose, validation, security middleware, modular controllers/services and `/api/v1` endpoints from `prd.md`.
-- Models: `AdminUser`, `Category`, `Service`, `MediaAsset`, `Project`, `SiteSettings`.
-- Implement admin-only authentication (hashed password, HttpOnly cookie/session, CSRF defense, rate limiting, server-side authorization); no public registration.
-- Implement public published-only read APIs; protected admin CRUD, draft/publish and reference-safe media management.
-- Proposed media provider: Cloudinary, subject to credentials/provider choice. Never store original large media binaries in MongoDB.
-- Integrate existing React UI using Redux Toolkit and RTK Query, with loading/error/empty states and correct cache invalidation; remove development-only notices only when corresponding real features work.
-- Preserve approved Stitch appearance and existing working frontend. Use incremental build and API checks inside the overall implementation workflow.
-- Backend master prompt is stored separately in the project (`backend-prompt`); inspect it for any secrets before committing. The prompt is instructions, not evidence that backend code has been implemented.
+- Verified: server tests (24), client unit tests (10), Playwright E2E (7), client build, live login/logout/CRUD/Cloudinary upload against Atlas. Real SMTP delivery of the reset email is not verified yet (needs SMTP credentials in `server/.env`).
+- **Not verified:** real Cloudinary uploads (a valid `CLOUDINARY_API_SECRET` is required; ping returned "api_secret mismatch" on the last check), production deployment, prerendered SEO.
+- SPA SEO limits: page title/description/canonical/Open Graph are set client-side (`client/src/lib/useSeo.js`); crawlers that do not run JavaScript will not see them. Prerendering/SSR is a future decision.
+- Before launch: set `NODE_ENV=production`, `COOKIE_SECURE=true`, correct `CLIENT_URL`/`SITE_URL`/`VITE_SITE_URL`, HTTPS, MongoDB and Cloudinary backups, route `/sitemap.xml` to the API (or reference it in `robots.txt`), and have the privacy policy reviewed by the studio owner.
 
 ## 8. Security and Git rules
 
