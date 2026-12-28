@@ -28,6 +28,11 @@ const adminUserSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // Sessions issued before this moment are rejected (set on every password change/reset).
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

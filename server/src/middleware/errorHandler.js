@@ -63,6 +63,23 @@ export function errorHandler(err, _req, res, _next) {
     });
   }
 
+  // Body larger than the configured limit
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request body is too large.',
+      },
+    });
+  }
+
+  // Other client errors raised by Express/body-parser (unsupported encoding, aborted request, ...)
+  if (Number.isInteger(err?.status) && err.status >= 400 && err.status < 500 && err.expose) {
+    return res.status(err.status).json({
+      error: { code: 'BAD_REQUEST', message: 'The request could not be processed.' },
+    });
+  }
+
   if (!env.isProd) {
     console.error('[API ERROR]', err);
   } else {

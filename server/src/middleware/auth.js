@@ -56,6 +56,9 @@ export const requireAuth = asyncHandler(async (req, _res, next) => {
   if (!admin || !admin.isActive) {
     throw ApiError.unauthorized('Admin account is inactive or unavailable.');
   }
+  if (admin.passwordChangedAt && payload.iat < Math.floor(admin.passwordChangedAt.getTime() / 1000)) {
+    throw ApiError.unauthorized('Your password was changed. Please sign in again.');
+  }
 
   req.admin = admin;
   next();

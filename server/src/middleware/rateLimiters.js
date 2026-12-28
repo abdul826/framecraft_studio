@@ -27,9 +27,28 @@ export const loginLimiter = rateLimit({
   },
 });
 
+const limited = (message) => ({ error: { code: 'RATE_LIMITED', message } });
+
+export const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: limited('Too many password reset requests. Please try again in 15 minutes.'),
+});
+
+export const resetPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: limited('Too many attempts. Please try again in 15 minutes.'),
+});
+
 export const adminMutationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 120,
+  skip: (req) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
   standardHeaders: true,
   legacyHeaders: false,
   message: {

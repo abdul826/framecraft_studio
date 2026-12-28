@@ -15,6 +15,16 @@ export function validateBody(schema) {
   };
 }
 
+export function validateParams(schema) {
+  return (req, _res, next) => {
+    const result = schema.safeParse(req.params);
+    if (!result.success) {
+      return next(ApiError.validation('Invalid identifier.', [{ field: 'id', message: 'Invalid identifier.' }]));
+    }
+    return next();
+  };
+}
+
 export function validateQuery(schema) {
   return (req, _res, next) => {
     const result = schema.safeParse(req.query);

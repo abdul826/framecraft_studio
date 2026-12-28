@@ -11,6 +11,9 @@ export const env = {
   mongoUri: (process.env.MONGO_URI || '').trim(),
   dbName: 'FrameCraft_Studio',
   clientUrl: (process.env.CLIENT_URL || 'http://localhost:5173').trim(),
+  siteUrl: (process.env.SITE_URL || (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0])
+    .trim()
+    .replace(/\/+$/, ''),
   jwtSecret: (process.env.JWT_SECRET || '').trim(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',
   cookieSameSite: (process.env.COOKIE_SAMESITE || 'lax').trim().toLowerCase(),
@@ -22,6 +25,28 @@ export const env = {
   },
   adminEmail: (process.env.ADMIN_EMAIL || '').trim(),
   adminPassword: process.env.ADMIN_PASSWORD || '',
+  appUrl: (process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim().replace(/\/+$/, ''),
+  passwordResetMinutes: Number(process.env.PASSWORD_RESET_MINUTES) || 30,
+  smtp: {
+    host: (process.env.SMTP_HOST || '').trim(),
+    port: Number(process.env.SMTP_PORT) || 587,
+    secure: process.env.SMTP_SECURE === 'true',
+    user: (process.env.SMTP_USER || '').trim(),
+    pass: process.env.SMTP_PASS || '',
+    from: (process.env.SMTP_FROM || '').trim(),
+  },
+  // MAIL_PROVIDER: "smtp" (default), "resend" or "brevo". API providers work on hosts that block SMTP ports.
+  mail: {
+    provider: (process.env.MAIL_PROVIDER || 'smtp').trim().toLowerCase(),
+    from: (process.env.MAIL_FROM || process.env.SMTP_FROM || '').trim(),
+    resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
+    brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
+  },
+  media: {
+    folder: (process.env.CLOUDINARY_FOLDER || 'framecraft').trim().replace(/^\/+|\/+$/g, ''),
+    maxImageBytes: Number(process.env.MAX_IMAGE_BYTES) || 15 * 1024 * 1024,
+    maxVideoBytes: Number(process.env.MAX_VIDEO_BYTES) || 200 * 1024 * 1024,
+  },
 };
 
 export function validateStartupEnv() {
@@ -35,6 +60,21 @@ export function validateStartupEnv() {
   }
   if (env.jwtSecret.length < 32) {
     throw new Error('JWT_SECRET must be at least 32 characters long.');
+  }
+}
+
+export function isSmtpConfigured() {
+  return Boolean(env.smtp.host && env.smtp.user && env.smtp.pass);
+}
+
+export function isMailConfigured() {
+  switch (env.mail.provider) {
+    case 'resend':
+      return Boolean(env.mail.resendApiKey && env.mail.from);
+    case 'brevo':
+      return Boolean(env.mail.brevoApiKey && env.mail.from);
+    default:
+      return isSmtpConfigured();
   }
 }
 

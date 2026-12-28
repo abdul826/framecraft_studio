@@ -42,6 +42,11 @@ const projectSchema = new mongoose.Schema(
       lowercase: true,
       trim: true,
     },
+    previousSlugs: {
+      type: [String],
+      default: [],
+      index: true,
+    },
     summary: {
       type: String,
       trim: true,
