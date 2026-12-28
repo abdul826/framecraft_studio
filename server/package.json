@@ -2,6 +2,9 @@
   "name": "framecraft-studio-server",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "scripts": {
     "dev": "node --watch src/server.js",

@@ -1,0 +1,47 @@
+# Render Blueprint for the API (Dashboard > New > Blueprint > pick this repo).
+# Secrets (sync: false) are asked for during setup and are never stored in git.
+services:
+  - type: web
+    name: framecraft-studio-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # The browser talks to Vercel, which proxies /api here, so cookies stay first-party.
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: lax
+      # Two proxies in front of the API: Vercel and Render. Gives correct client IPs for rate limits.
+      - key: TRUST_PROXY
+        value: "2"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGO_URI
+        sync: false
+      # Public Vercel URL, e.g. https://framecraft-studio.vercel.app (used for CORS, reset links, sitemap)
+      - key: CLIENT_URL
+        sync: false
+      - key: SITE_URL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # Free Render blocks SMTP ports, so mail goes through an HTTPS API provider.
+      - key: MAIL_PROVIDER
+        value: resend
+      - key: MAIL_FROM
+        value: FrameCraft Studio <onboarding@resend.dev>
+      - key: RESEND_API_KEY
+        sync: false

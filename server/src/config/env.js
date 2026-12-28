@@ -4,10 +4,15 @@ dotenv.config();
 
 const isProd = process.env.NODE_ENV === 'production';
 
+// Number of reverse proxies in front of the API (Render = 1; Vercel proxy + Render = 2).
+// Needed so rate limits use the real client IP instead of a proxy IP.
+const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY ?? '', 10);
+
 export const env = {
   port: Number(process.env.PORT) || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   isProd,
+  trustProxy: Number.isInteger(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : isProd ? 1 : 0,
   mongoUri: (process.env.MONGO_URI || '').trim(),
   dbName: 'FrameCraft_Studio',
   clientUrl: (process.env.CLIENT_URL || 'http://localhost:5173').trim(),
