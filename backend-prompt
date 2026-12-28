@@ -1,0 +1,736 @@
+# FRAMECRAFT STUDIO — COMPLETE BACKEND & FRONTEND INTEGRATION
+## Phase 6 & Phase 7: Production-Oriented MERN Development
+
+### YOUR ROLE
+
+You are a Senior MERN Stack Developer, Backend Architect, React Redux Toolkit Expert, Database Engineer, and Application Security Engineer.
+
+We are building **FrameCraft Studio**, a professional photography, videography, and editing portfolio website with a complete Admin CMS.
+
+The current workspace is:
+
+`Wedding-Portfolio`
+
+The frontend has already been developed using:
+
+- React 19
+- Vite
+- Tailwind CSS v4
+- React Router
+- Lucide React
+
+All Public Website and Admin CMS interfaces have been implemented.
+
+Your task is to build the complete backend and integrate it with the existing frontend using **Redux Toolkit and RTK Query**.
+
+Work through the checkpoints in this prompt sequentially without requiring approval between them.
+
+---
+
+## 1. CRITICAL FILE PROTECTION
+
+The following files are STRICTLY READ-ONLY:
+
+- `prd.md`
+- `stitch-design.zip`
+
+Never modify, overwrite, rename, move, delete, or recreate these files.
+
+Before development:
+- Record SHA-256 checksums.
+- Verify both files exist.
+
+After development:
+- Verify both files remain unchanged.
+- Compare SHA-256 checksums.
+
+You may modify:
+- `server/`
+- Necessary application files inside `client/`
+
+Do not delete or unnecessarily rewrite existing frontend components.
+
+Preserve the approved Stitch UI/UX design.
+
+---
+
+## 2. ANALYZE EXISTING PROJECT
+
+Before writing code:
+
+1. Read `prd.md` completely.
+2. Inspect the existing React frontend.
+3. Identify existing Public Website components.
+4. Identify existing Admin CMS components.
+5. Review the current routing structure.
+6. Review existing ThemeProvider and reusable UI components.
+7. Identify all sample-data dependencies.
+8. Review the approved API contracts and database models.
+
+Prepare a concise internal implementation plan.
+
+Do not recreate existing working frontend functionality.
+
+---
+
+## 3. BACKEND INITIALIZATION
+
+Create the backend inside:
+
+`Wedding-Portfolio/server/`
+
+Use:
+
+- Node.js
+- Express.js
+- MongoDB Atlas
+- Mongoose
+- dotenv
+- cors
+- helmet
+- cookie-parser
+- express-rate-limit
+- Argon2id or bcrypt
+- JWT or secure server-side sessions
+- Zod or equivalent request validation
+
+Use compatible stable package versions.
+
+Configure ESM modules.
+
+### Backend Structure
+
+server/
+- src/
+  - config/
+  - modules/
+    - auth/
+    - projects/
+    - categories/
+    - services/
+    - media/
+    - site/
+  - middleware/
+  - utils/
+  - app.js
+  - server.js
+- .env.example
+- .gitignore
+- package.json
+
+Use a modular route/controller/service/model/validation architecture where appropriate.
+
+Avoid unnecessary abstractions.
+
+---
+
+## 4. MONGODB CONFIGURATION
+
+The database name is:
+
+`FrameCraft_Studio`
+
+Use the environment variable:
+
+`MONGO_URI`
+
+The MongoDB connection must be configured through:
+
+`server/.env`
+
+Never hardcode the MongoDB connection string in source files.
+
+Never expose database credentials to the React frontend.
+
+### Environment Variables
+
+Create `server/.env.example` containing:
+
+- PORT=5000
+- NODE_ENV=development
+- MONGO_URI=
+- CLIENT_URL=http://localhost:5173
+- JWT_SECRET=
+- CLOUDINARY_CLOUD_NAME=
+- CLOUDINARY_API_KEY=
+- CLOUDINARY_API_SECRET=
+
+Use placeholders only.
+
+Do not invent credentials.
+
+If real credentials are unavailable, report blocked integration tests rather than pretending the connection works.
+
+### Database Connection
+
+Implement:
+- Reusable Mongoose connection utility
+- Environment validation
+- Connection error handling
+- Graceful shutdown
+- Safe logging
+- Startup failure when database connection fails
+
+Do not log passwords or connection strings.
+
+---
+
+## 5. MONGOOSE MODELS
+
+Implement the six approved PRD models.
+
+### AdminUser
+
+Fields:
+- email
+- passwordHash
+- role
+- isActive
+- lastLoginAt
+- timestamps
+
+### Category
+
+Fields:
+- name
+- slug
+- description
+- coverMediaId
+- sortOrder
+- isActive
+- timestamps
+
+### Service
+
+Fields:
+- name
+- slug
+- summary
+- description
+- coverMediaId
+- relatedCategoryIds
+- sortOrder
+- isActive
+- timestamps
+
+### MediaAsset
+
+Fields:
+- provider
+- providerAssetId
+- type
+- secureUrl
+- thumbnailUrl
+- posterUrl
+- width
+- height
+- duration
+- bytes
+- altText
+- caption
+- uploadedBy
+- timestamps
+
+### Project
+
+Fields:
+- title
+- slug
+- summary
+- description
+- location
+- categoryId
+- coverMediaId
+- mediaItems
+- status
+- isFeatured
+- sortOrder
+- seoTitle
+- seoDescription
+- publishedAt
+- timestamps
+
+### SiteSettings
+
+Singleton configuration containing:
+- brandName
+- logoMediaId
+- tagline
+- serviceAreas
+- phone
+- whatsapp
+- email
+- socialLinks
+- about
+- hero
+- featuredProjectIds
+- seoDefaults
+
+Implement appropriate validation, indexes, references, and defaults.
+
+---
+
+## 6. ADMIN AUTHENTICATION
+
+Implement secure admin-only authentication.
+
+Requirements:
+
+- Admin login
+- Admin logout
+- Current authenticated admin
+- Secure password hashing
+- HttpOnly authentication cookies
+- Appropriate Secure and SameSite settings
+- CSRF protection suitable for the chosen cookie design
+- Login rate limiting
+- Protected admin routes
+- Authorization middleware
+- Centralized authentication errors
+
+Do not implement public registration.
+
+Provide a secure one-time admin provisioning mechanism using environment-provided credentials.
+
+Do not hardcode an admin email or password.
+
+Do not expose JWT secrets or password hashes.
+
+---
+
+## 7. PUBLIC REST APIs
+
+Base URL:
+
+`/api/v1`
+
+Implement:
+
+- GET `/health`
+- GET `/site`
+- GET `/categories`
+- GET `/services`
+- GET `/projects`
+- GET `/projects/:slug`
+
+Public APIs must return only published and active content.
+
+Draft projects must never be publicly accessible.
+
+Support:
+- Category filtering
+- Featured filtering
+- Pagination
+- Consistent API responses
+- Validation
+- Error handling
+
+---
+
+## 8. ADMIN REST APIs
+
+Implement protected APIs for:
+
+### Projects
+- Create
+- Read
+- Update
+- Delete
+- Draft/Publish
+- Featured status
+- Gallery ordering
+
+### Categories
+- Create
+- Read
+- Update
+- Delete
+- Active/Inactive status
+
+Prevent deleting categories referenced by projects unless references are safely handled.
+
+### Services
+- Create
+- Read
+- Update
+- Delete
+- Active/Inactive status
+
+### Site Settings
+- Read
+- Update branding
+- Update contact details
+- Update social links
+- Update homepage configuration
+- Update About content
+- Update SEO defaults
+
+### Media
+- List assets
+- Authorize uploads
+- Verify completed uploads
+- Delete unused assets
+- Prevent deleting referenced assets
+
+Use the approved PRD API contracts.
+
+---
+
+## 9. CLOUDINARY MEDIA INTEGRATION
+
+Use Cloudinary as the proposed media provider.
+
+Implement:
+- Secure server-authorized uploads
+- Image upload support
+- Video upload support
+- Media metadata persistence
+- Upload validation
+- File size/type restrictions
+- Optimized image delivery
+- Video poster/fallback handling
+- Reference-aware deletion
+
+Keep Cloudinary API secrets on the backend only.
+
+If Cloudinary credentials are unavailable:
+- Implement the integration code and configuration.
+- Clearly mark upload tests as blocked.
+- Do not simulate successful cloud uploads.
+- Do not invent media URLs.
+
+Do not store original image/video binaries in MongoDB.
+
+---
+
+## 10. REDUX TOOLKIT FRONTEND INTEGRATION
+
+Install and configure:
+
+- `@reduxjs/toolkit`
+- `react-redux`
+
+Use **RTK Query** for API communication.
+
+### Redux Architecture
+
+Create:
+
+- `src/store/store.js`
+- `src/store/api/baseApi.js`
+- `src/store/api/authApi.js`
+- `src/store/api/projectApi.js`
+- `src/store/api/categoryApi.js`
+- `src/store/api/serviceApi.js`
+- `src/store/api/siteApi.js`
+- `src/store/api/mediaApi.js`
+
+Use RTK Query caching and tag invalidation.
+
+Use Redux slices only where shared client-side state genuinely requires them.
+
+Do not duplicate server data unnecessarily in Redux slices.
+
+### API Configuration
+
+Use:
+
+`VITE_API_BASE_URL=http://localhost:5000/api/v1`
+
+Configure credentialed requests for HttpOnly cookie authentication.
+
+Implement CSRF handling according to the backend authentication design.
+
+Do not store JWT tokens in LocalStorage.
+
+Preserve the existing ThemeProvider and theme preference behavior.
+
+---
+
+## 11. CONNECT PUBLIC WEBSITE
+
+Replace sample content with real API data.
+
+Connect:
+- Homepage
+- Featured Projects
+- Portfolio
+- Project Details
+- Services
+- About
+- Contact
+- Homepage Hero
+- Website Settings
+
+Implement:
+- Loading states
+- Empty states
+- Error states
+- Retry behavior
+- Pagination
+- Category filtering
+- Published-content filtering
+
+Preserve existing UI components and responsive design.
+
+If the database is empty, show proper empty states.
+
+Do not display sample projects as real client work.
+
+---
+
+## 12. CONNECT ADMIN DASHBOARD
+
+Connect the existing Admin CMS UI to real APIs.
+
+Implement:
+
+- Admin login/logout
+- Current-user authentication state
+- Protected routes
+- Dashboard data
+- Project CRUD
+- Category CRUD
+- Service CRUD
+- Media management
+- Homepage settings
+- About settings
+- Contact settings
+- SEO settings
+
+Ensure:
+- Forms submit real data.
+- Successful mutations update the UI.
+- Validation errors display correctly.
+- Delete confirmations work.
+- Upload progress and errors are handled.
+- Drafts are not publicly exposed.
+- Unauthorized requests are rejected.
+
+Remove development-only backend notices when the corresponding functionality is genuinely operational.
+
+---
+
+## 13. SECURITY REQUIREMENTS
+
+Implement:
+
+- Helmet
+- Restricted CORS
+- Cookie security
+- CSRF protection
+- Request validation
+- Rate limiting
+- Authorization middleware
+- Secure password hashing
+- Safe error handling
+- Input sanitization where appropriate
+- File upload validation
+- Environment variable protection
+
+Never expose secrets through frontend code, logs, or API responses.
+
+---
+
+## 14. PERFORMANCE & CODE QUALITY
+
+Preserve the existing design system.
+
+Implement:
+- Route-level lazy loading where appropriate
+- React Suspense loading fallbacks
+- RTK Query caching
+- Optimized images
+- Responsive media
+- Reduced-motion support
+- Accessible UI states
+- Consistent error handling
+
+Avoid unnecessary dependencies and excessive abstraction.
+
+---
+
+## 15. IMPLEMENTATION CHECKPOINTS
+
+Complete these checkpoints sequentially.
+
+### Checkpoint 1: Backend Foundation
+- Express setup
+- Environment configuration
+- MongoDB connection
+- Security middleware
+- Health endpoint
+
+### Checkpoint 2: Database Models
+- Six Mongoose models
+- Validation
+- Indexes
+- Relationships
+
+### Checkpoint 3: Authentication
+- Admin provisioning
+- Login/logout
+- Cookie authentication
+- Protected routes
+
+### Checkpoint 4: Business APIs
+- Public APIs
+- Admin CRUD APIs
+- Site settings
+
+### Checkpoint 5: Media Integration
+- Cloudinary integration
+- Upload authorization
+- Metadata persistence
+- Reference-aware deletion
+
+### Checkpoint 6: Redux Toolkit
+- Store setup
+- RTK Query APIs
+- Authentication state
+- API error handling
+
+### Checkpoint 7: Frontend Integration
+- Public pages
+- Admin CMS
+- Forms
+- Media manager
+
+### Checkpoint 8: Testing
+- Backend tests
+- Frontend build
+- API integration tests
+- Security checks
+- Protected file integrity
+
+Fix identified issues before moving to the next checkpoint.
+
+Do not require approval between checkpoints.
+
+If external credentials are missing, complete all independent work and report blocked tests.
+
+---
+
+## 16. TESTING REQUIREMENTS
+
+Test where credentials and services are available:
+
+- MongoDB connection
+- Health endpoint
+- Admin login/logout
+- Unauthorized access
+- Project CRUD
+- Category CRUD
+- Service CRUD
+- Site settings
+- Media upload
+- Published/draft visibility
+- Redux API integration
+- Frontend production build
+
+Do not claim unexecuted tests passed.
+
+Do not create fake production credentials.
+
+---
+
+## 17. FINAL REPORT
+
+Provide a detailed report containing:
+
+1. Backend architecture
+2. Files created/modified
+3. Dependencies installed
+4. Database models
+5. Authentication implementation
+6. APIs implemented
+7. Cloudinary integration
+8. Redux Toolkit integration
+9. Frontend changes
+10. Commands executed
+11. Actual test results
+12. Errors and blockers
+13. Environment variables required
+14. Protected file integrity results
+15. Remaining deployment requirements
+
+---
+
+## 18. SHORT HANDOFF SUMMARY FOR MICROSOFT COPILOT
+
+After the detailed report, provide a concise point-wise summary with the exact heading:
+
+**FRAMECRAFT STUDIO — FULL-STACK HANDOFF SUMMARY**
+
+Include:
+
+1. Project stack and folder structure
+2. Backend implementation status
+3. MongoDB connection status
+4. Database models
+5. Authentication status
+6. Public APIs
+7. Admin CRUD APIs
+8. Cloudinary integration status
+9. Redux Toolkit/RTK Query integration
+10. Frontend integration status
+11. Tests passed
+12. Tests blocked or failed
+13. Protected file integrity
+14. Remaining issues
+15. Next recommended step
+
+Use exact important file paths and API routes.
+
+Keep the summary concise enough to share with Microsoft Copilot.
+
+Do not claim untested functionality is working.
+
+---
+
+## FINAL INSTRUCTION
+
+Complete the FrameCraft Studio backend and connect it to the existing React frontend using Redux Toolkit and RTK Query.
+
+Preserve the approved UI/UX.
+
+Protect `prd.md` and `stitch-design.zip`.
+
+Use real MongoDB and Cloudinary integrations only when valid credentials are available.
+
+Do not fabricate successful external-service tests.
+
+After implementation, provide:
+
+1. Detailed Execution Report
+2. FRAMECRAFT STUDIO — FULL-STACK HANDOFF SUMMARY
+
+Stop after completing the requested development and verification.
+
+Do not deploy the application automatically.
+
+### IMPORTANT: DEFERRED CREDENTIAL CONFIGURATION
+
+The developer has not configured real MongoDB or Cloudinary credentials yet.
+
+Follow these rules:
+
+1. Automatically create the `server/` folder and backend application structure.
+2. Create `server/.env.example` containing all required environment variable names with safe placeholders.
+3. Create `server/.env` with empty values for secrets and credentials.
+4. Ensure `server/.env` is excluded by `.gitignore`.
+5. Use `MONGO_URI` as the MongoDB connection environment variable.
+6. The intended MongoDB database name is `FrameCraft_Studio`.
+7. Do not invent MongoDB usernames, passwords, or connection strings.
+8. Do not request real credentials in the AI conversation.
+9. Do not hardcode credentials in source files.
+10. Implement the backend and Redux Toolkit integration using environment-based configuration.
+11. Complete all development tasks that do not require external credentials.
+12. If MongoDB or Cloudinary tests cannot run without credentials, report them as BLOCKED, not PASSED.
+13. Do not create fake database records or claim successful persistence.
+14. Do not replace real integration code with mock APIs.
+15. Clearly identify which environment variables the developer must configure manually.
+
+**The developer will configure real credentials locally after code generation.**
+
+Do not stop the entire implementation merely because external credentials are unavailable.

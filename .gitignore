@@ -1,0 +1,54 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+.cache/
+.next/
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.sample
+*.local
+
+# Keys and credentials
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+*serviceAccountKey*.json
+*service-account*.json
+*credentials*.json
+*secret*.json
+
+# Archives
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editor and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.bak
+*.swp
