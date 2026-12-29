@@ -76,6 +76,17 @@ describe('public + auth boundaries', () => {
     assert.equal(body.data.database, 'connected');
   });
 
+  it('marks auth responses as non-cacheable', async () => {
+    const login = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nobody@example.test', password: 'x' }),
+    });
+    assert.equal(login.headers.get('cache-control'), 'no-store');
+    const me = await fetch(`${baseUrl}/api/v1/auth/me`);
+    assert.equal(me.headers.get('cache-control'), 'no-store');
+  });
+
   it('rejects unauthenticated admin access', async () => {
     const { request } = createClient();
     for (const path of ['/admin/projects', '/admin/categories', '/admin/site', '/admin/media']) {

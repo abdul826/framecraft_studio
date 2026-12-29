@@ -23,6 +23,12 @@ import {
 
 export const authRouter = Router();
 
+// Auth responses carry the admin identity and CSRF token: never let a CDN or browser cache them.
+authRouter.use((_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
 // IP limiters run first; the per-email limiters run after validation so the email is normalised.
 authRouter.post('/login', loginLimiter, validateBody(loginSchema), loginEmailLimiter, asyncHandler(login));
 authRouter.post('/logout', requireAuth, requireCsrf, logout);
